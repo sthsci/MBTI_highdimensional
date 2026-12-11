@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MBTI as single-cell data</title>
+<meta name="description" content="An interactive research page that simulates MBTI-style questionnaire answers for synthetic people with known types and analyses them like single-cell data with PCA, UMAP, t-SNE and clustering. Readers switch how separated the 16 types are, colour the embeddings, compare clusters with the true types, and answer a live Bayesian questionnaire whose posterior over the 16 types updates with each answer. It looks like a clean figure-panel paper with a metro-line navigation.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a research explainer read by a scientist, dense and exact
+   IDEA a single-cell paper's figure panels, with the analysis pipeline drawn as a metro line
+   PICTURE the live embedding of 2,000 synthetic people, morphing from one blob to 16 islands
+   COLOUR white / night ink, cobalt for the first letter, orange for the second, blue ramp for certainty
+   TYPE Figtree 800 for titles, Figtree for text
+   LAYOUT title + finding across the top, explorer left with key figures right; stacks to title, picture, controls on a phone */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#191919,#efefef);--ink2:light-dark(#5f6368,#9c9c9c);
+--panel:light-dark(#f3f5fa,#151a23);--edge:light-dark(rgba(11,11,11,.10),rgba(255,255,255,.10));
+--grid:light-dark(#e7e7e7,#2b303a);--axis:light-dark(#c2c2c2,#474747);
+--s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--s3:light-dark(#00b894,#00a888);--s4:light-dark(#f2a600,#d28e05);--s5:light-dark(#ee7fac,#e24d8b);
+--neg:light-dark(#ec4647,#eb6263);--mid:light-dark(#efefef,#383838);--quiet:light-dark(#d3d7de,#323844);
+--q0:light-dark(#b6d5f8,#0f4a96);--q1:light-dark(#84b9f3,#1b64be);--q2:light-dark(#519ced,#2370cd);--q3:light-dark(#2370cd,#338ced);--q4:light-dark(#1757ac,#84b9f3);--q5:light-dark(#0e3d7e,#cce3fd)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:800;letter-spacing:-.02em;line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(30px,4.2vw,48px);max-width:24ch}
+h2{font-size:clamp(24px,2.8vw,34px);max-width:30ch;margin-bottom:10px}
+h3{font-size:18px;letter-spacing:-.01em;margin-bottom:6px}
+p{margin:0 0 12px;max-width:68ch}
+a{color:var(--s1)}
+.wrap{max-width:1240px;margin:0 auto}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.band+.band{border-top:1px solid var(--grid)}
+.lede{font-size:17px;color:var(--ink2);margin-top:12px}
+.note{font-size:14px;color:var(--ink2)}
+nav.metro{position:relative;z-index:5;background:var(--bg);border-bottom:1px solid var(--grid);padding:10px max(5vw,16px) 8px}
+@media(min-width:900px){nav.metro{position:sticky;top:0}}
+.metro .scroll{display:flex;gap:0;max-width:1240px;margin:0 auto;position:relative;overflow-x:auto;scrollbar-width:none}
+.metro a{flex:none;position:relative;padding:20px 14px 2px;font-size:14px;font-weight:600;color:var(--ink);text-decoration:none;white-space:nowrap}
+.metro a::before{content:"";position:absolute;left:0;right:0;top:8px;height:4px;background:var(--ink)}
+.metro a:first-child::before{left:50%}
+.metro a:last-child::before{right:50%}
+.metro a::after{content:"";position:absolute;left:50%;top:3px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:var(--bg);border:3px solid var(--ink)}
+.metro a.on::after{background:var(--s1);border-color:var(--s1)}
+.metro a:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:28px;margin-top:22px;align-items:start}
+@media(max-width:900px){.hero{grid-template-columns:minmax(0,1fr)}}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:flex-end;margin-bottom:10px}
+.ctl label,.lbl{display:block;font-size:13px;color:var(--ink2);margin-bottom:4px}
+.seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--axis);border-radius:10px;overflow:hidden}
+.seg button{font:inherit;font-size:14px;min-height:44px;padding:4px 12px;border:0;border-right:1px solid var(--axis);background:var(--bg);color:var(--ink);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg button:focus-visible,select:focus-visible,.btn:focus-visible,.lk button:focus-visible{outline:2px solid var(--s1);outline-offset:-2px}
+.seg svg{width:54px;height:16px;display:block}
+.seg svg path{fill:none;stroke:currentColor;stroke-width:1.5}
+select{font:inherit;font-size:16px;min-height:44px;padding:6px 10px;border:1px solid var(--axis);border-radius:10px;background:var(--bg);color:var(--ink)}
+.btn{font:inherit;font-size:15px;min-height:44px;padding:8px 14px;border:1px solid var(--axis);border-radius:10px;background:var(--bg);color:var(--ink);cursor:pointer}
+.btn:hover,.seg button:hover:not([aria-pressed=true]){background:var(--panel)}
+.fig{position:relative;min-height:340px}
+.fig>svg,.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+.main-fig{aspect-ratio:1/1;max-height:min(600px,64vh);min-height:300px;width:100%;background:var(--panel);border-radius:14px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--ink2);margin:8px 0 0;align-items:center}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.ramp{display:inline-block;width:120px;height:10px;border-radius:3px;vertical-align:middle;margin:0 6px}
+.stats{display:grid;gap:0;border-top:1px solid var(--grid)}
+.stat{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:10px 0;border-bottom:1px solid var(--grid);align-items:baseline}
+.stat b{font-size:28px;font-weight:800;letter-spacing:-.02em;white-space:nowrap}
+.stat span{font-size:14px;color:var(--ink2)}
+.stat small{grid-column:1/-1;font-size:13px;color:var(--ink2)}
+.picker{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:6px}
+.picker button{font:inherit;font-size:13px;font-weight:600;min-height:36px;border:1px solid var(--axis);border-radius:8px;background:var(--bg);color:var(--ink);cursor:pointer}
+.picker button[aria-pressed=true]{background:var(--s1);border-color:var(--s1);color:#fff}
+.tip{position:fixed;z-index:20;pointer-events:none;background:var(--bg);color:var(--ink);border:1px solid var(--edge);box-shadow:0 2px 10px rgba(0,0,0,.12);border-radius:8px;padding:8px 10px;font-size:13px;line-height:1.45;max-width:280px;display:none}
+.tip b{font-weight:800}
+.mini{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.mini figure{margin:0}
+.mini .fig{min-height:0;aspect-ratio:1/1;background:var(--panel);border-radius:10px;cursor:pointer}
+.mini figcaption{font-size:13px;color:var(--ink2);margin-top:4px;display:flex;justify-content:space-between;gap:6px}
+.mini figcaption b{color:var(--ink);font-size:14px}
+.tcols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.9fr);gap:32px;align-items:start}
+@media(max-width:900px){.tcols{grid-template-columns:minmax(0,1fr)}}
+.cols{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:32px;align-items:start}
+@media(max-width:820px){.cols{grid-template-columns:minmax(0,1fr)}}
+.rows{display:grid;gap:6px;margin-top:8px}
+.row{display:grid;grid-template-columns:11em minmax(0,1fr) 3.2em;gap:10px;align-items:center;font-size:14px}
+.row .bar{height:14px;background:var(--grid);border-radius:0 4px 4px 0;position:relative}
+.row .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:0 4px 4px 0;background:var(--s1)}
+.row .bar i.k{background:var(--ink2)}
+.row em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
+.row.on span{font-weight:800}
+svg text{font-family:Figtree,system-ui,sans-serif;fill:var(--ink2);font-size:13px;paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+svg text.ink{fill:var(--ink)}
+.gl{stroke:var(--grid);stroke-width:1}
+.ax{stroke:var(--axis);stroke-width:1}
+.eq{background:var(--panel);border-radius:12px;padding:14px 16px;margin:12px 0;font-size:16px;overflow-x:auto}
+.eq div{white-space:nowrap;margin:4px 0}
+.eq var{font-style:italic}
+.quiz{background:var(--panel);border-radius:14px;padding:16px}
+.qtext{font-size:22px;font-weight:600;line-height:1.3;min-height:3.9em;margin:6px 0 12px;max-width:none}
+.lk{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.lk button{font:inherit;font-size:16px;font-weight:600;min-height:48px;border:1px solid var(--axis);border-radius:10px;background:var(--bg);color:var(--ink);cursor:pointer}
+.lk button:hover{border-color:var(--s1)}
+.lk button.sel{background:var(--ink);color:var(--bg)}
+.lkl{display:flex;justify-content:space-between;font-size:13px;color:var(--ink2);margin-top:4px}
+.qctl{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
+.strip{display:grid;grid-template-columns:2.6em minmax(0,1fr) 2.6em;align-items:center;gap:6px;margin:2px 0}
+.strip .fig{min-height:46px}
+.strip span{font-size:14px;text-align:center;font-variant-numeric:tabular-nums;line-height:1.15}
+.strip span b{display:block;font-size:16px}
+.tt{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;margin-top:10px}
+.tt div{border-radius:6px;padding:6px 4px;text-align:center;font-size:13px;line-height:1.2}
+.tt div b{display:block;font-size:14px}
+.verdict{font-size:17px;margin:12px 0 0}
+.verdict b{font-weight:800}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 32px}
+@media(max-width:820px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.chart .fig{min-height:280px}
+pre{background:var(--panel);border-radius:12px;padding:14px 16px;font-size:14px;overflow-x:auto;margin:8px 0}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;overflow-wrap:anywhere}
+ul{padding-left:1.2em;margin:0 0 12px;max-width:68ch}
+li{margin:4px 0}
+.status{font-size:14px;color:var(--ink2);min-height:1.4em}
+.scrollx{overflow-x:auto}
+@media(max-width:600px){.mini{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.mini figcaption span{display:none}.qtext{font-size:19px}.row{grid-template-columns:8.5em minmax(0,1fr) 3em}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<nav class="metro" aria-label="Sections"><div class="scroll">
+<a href="#explore">Embed</a><a href="#types">Types</a><a href="#clusters">Cluster</a><a href="#pca">PCA</a><a href="#bayes">Bayes</a><a href="#sweep">Sweeps</a><a href="#method">Method</a>
+</div></nav>
+
+<section class="band" id="explore"><div class="wrap">
+<h1 id="headline">Ask for 16 clusters and you get 16, whether or not there are 16 types</h1>
+<p class="lede" id="lede">2,000 synthetic people answer a 48-item MBTI-style questionnaire. Because they are simulated, every person's true type is known. Their answers are analysed the way single-cell RNA data are: items as genes, people as cells, MBTI types as cell types.</p>
+<div class="hero">
+ <div>
+  <div class="ctl">
+   <div><span class="lbl">Type separation <i style="font-style:normal">w</i></span><div class="seg" id="sepSeg"></div></div>
+   <div><span class="lbl">Embedding</span><div class="seg" id="methSeg"></div></div>
+   <div><label for="colorBy">Colour by</label><select id="colorBy">
+    <option value="cert">Bayesian certainty</option><option value="EI">True E vs I</option><option value="SN">True S vs N</option><option value="TF">True T vs F</option><option value="JP">True J vs P</option><option value="wrong">Sum score wrong</option><option value="type">One true type</option></select></div>
+  </div>
+  <div class="fig main-fig" id="mainFig"><canvas id="mainCv" aria-label="Embedding scatter plot of synthetic respondents"></canvas></div>
+  <div class="legend" id="mainLegend"></div>
+  <p class="status" id="status">Loading data…</p>
+ </div>
+ <aside>
+  <div class="ctl"><div><span class="lbl">Type frequencies</span><div class="seg" id="priorSeg"></div></div></div>
+  <div class="stats" id="stats"></div>
+  <div style="margin-top:14px"><span class="lbl">Highlight one true type</span><div class="picker" id="picker"></div></div>
+  <div style="margin-top:14px"><span class="lbl">One simulated trait (E–I), all 2,000 people</span><div class="fig" style="min-height:96px"><svg id="histSvg" role="img" aria-label="Histogram of the E–I trait"></svg></div></div>
+ </aside>
+</div>
+</div></section>
+
+<section class="band" id="types"><div class="wrap">
+<div class="tcols">
+ <div><h2 id="typesTitle">Where each true type lands in the embedding</h2>
+ <p class="note" id="typesNote">Each panel repeats the embedding above with one true type in blue. Click a panel to highlight that type above.</p>
+ <p class="note">Panels follow the standard type table: rows IJ, IP, EP, EJ; columns ST, SF, NF, NT. Neighbouring panels differ by one letter, so with strong separation their islands sit side by side, while on the continuum every type is a fuzzy wedge of one cloud.</p></div>
+ <div class="mini" id="mini"></div>
+</div>
+</div></section>
+
+<section class="band" id="clusters"><div class="wrap">
+<h2 id="clTitle">Clusters against the truth</h2>
+<div class="cols">
+ <div>
+  <div class="ctl"><div><span class="lbl">Clustering</span><div class="seg" id="clSeg"></div></div></div>
+  <p class="note">Rows are true types in the usual type-table order; columns are clusters, ordered by the type each mostly holds. Shade is the share of a type's people in that cluster. A perfect match is one dark cell per row.</p>
+  <div class="scrollx"><div class="fig" id="confFig" style="min-height:430px;min-width:420px"><svg id="confSvg" role="img" aria-label="Confusion matrix of true type by cluster"></svg></div></div>
+ </div>
+ <div>
+  <h3>Agreement with the true type (adjusted Rand index)</h3>
+  <p class="note">1 = identical partition, 0 = chance. Grey rows use the answer key; blue rows see only the answers.</p>
+  <div class="rows" id="ariRows"></div>
+  <h3 style="margin-top:22px" id="bicTitle">How many clusters does the data ask for?</h3>
+  <p class="note">Gaussian mixtures with 1–24 components on PC1–4. ΔBIC is the gap to each curve's best k (dot); lower is better. BIC approximates −2 × the log marginal likelihood, so this is a Bayesian model comparison.</p>
+  <div class="legend" id="bicLegend"></div>
+  <div class="fig" style="min-height:240px"><svg id="bicSvg" role="img" aria-label="BIC against number of mixture components"></svg></div>
+ </div>
+</div>
+</div></section>
+
+<section class="band" id="pca"><div class="wrap">
+<h2 id="pcaTitle">PCA recovers the four scales, not the sixteen types</h2>
+<div class="cols">
+ <div>
+  <h3>Rotated loadings, 48 items × 4 components</h3>
+  <p class="note">Varimax-rotated PC1–4. Blue: the item rises with the component; red: it falls (the reverse-keyed half of each scale). Hover an item to read it.</p>
+  <div class="scrollx"><div class="fig" style="min-height:200px;min-width:520px"><svg id="loadSvg" role="img" aria-label="Heatmap of item loadings"></svg></div></div>
+ </div>
+ <div>
+  <h3>Variance explained</h3>
+  <p class="note" id="screeNote"></p>
+  <div class="fig" style="min-height:220px"><svg id="screeSvg" role="img" aria-label="Scree plot"></svg></div>
+ </div>
+</div>
+</div></section>
+
+<section class="band" id="bayes"><div class="wrap">
+<h2>Scoring is inference: report a probability over types, not just four letters</h2>
+<div class="cols">
+ <div>
+  <p>Each person has four hidden trait values <var>θ</var> = (<var>θ</var><sub>EI</sub>, <var>θ</var><sub>SN</sub>, <var>θ</var><sub>TF</sub>, <var>θ</var><sub>JP</sub>). The type is the sign pattern of <var>θ</var>, and each answer is a noisy readout of one trait. That makes typing a textbook Bayesian problem:</p>
+  <div class="eq">
+   <div><b>Prior</b>&nbsp; <var>P</var>(type) = <var>π</var><sub>type</sub>, &nbsp; <var>p</var>(<var>θ</var><sub>d</sub> | type) = one lump or two</div>
+   <div><b>Likelihood</b>&nbsp; <var>P</var>(<var>x</var><sub>j</sub> ≥ <var>c</var> | <var>θ</var>) = σ(<var>a</var><sub>j</sub>(<var>k</var><sub>j</sub><var>θ</var><sub>d(j)</sub> − <var>τ</var><sub>jc</sub>))</div>
+   <div><b>Posterior</b>&nbsp; <var>P</var>(type | <var>x</var>) ∝ <var>π</var><sub>type</sub> ∏<sub>d</sub> ∫ <var>p</var>(<var>θ</var><sub>d</sub> | type) ∏<sub>j∈d</sub> <var>P</var>(<var>x</var><sub>j</sub> | <var>θ</var><sub>d</sub>) d<var>θ</var><sub>d</sub></div>
+  </div>
+  <p>The likelihood is a graded response model, an item response theory (IRT) model: <var>a</var><sub>j</sub> is how sharply item <var>j</var> separates people, <var>k</var><sub>j</sub> = ±1 its keying, <var>τ</var><sub>jc</sub> its thresholds between the 7 answer options. The official MBTI Form M is also scored with IRT, but it reports a point estimate and a “preference clarity” band, not a probability.</p>
+  <p>Treating it as inference buys three things. <b>Honest uncertainty:</b> someone near zero on a scale gets about 50/50 on that letter, and those are exactly the people who change type on retest. <b>Adaptive testing:</b> ask next whichever question is expected to shrink the posterior's entropy most. <b>Model comparison:</b> “are there 16 types?” becomes a comparison of a 16-lump prior against one continuous population, which is what the BIC curves above do.</p>
+  <h3 style="margin-top:18px">Is the posterior calibrated?</h3>
+  <p class="note" id="calNote">For the scenario selected at the top: people are binned by the probability of their most likely type; the dot shows how often that type was the true one.</p>
+  <div class="fig" style="min-height:260px;max-width:440px"><svg id="calSvg" role="img" aria-label="Calibration plot"></svg></div>
+ </div>
+ <div>
+  <div class="quiz" id="quiz">
+   <div class="ctl" style="margin-bottom:6px">
+    <div><span class="lbl">Prior trait shape</span><div class="seg" id="qShape"></div></div>
+    <div><span class="lbl">Type frequencies</span><div class="seg" id="qPrior"></div></div>
+   </div>
+   <div class="note" id="qMeta"></div>
+   <p class="qtext" id="qText" aria-live="polite"></p>
+   <div class="lk" id="lk" role="group" aria-label="Answer from 1, strongly disagree, to 7, strongly agree"></div>
+   <div class="lkl"><span>Strongly disagree</span><span>Strongly agree</span></div>
+   <div class="qctl">
+    <button class="btn" id="undoBtn" type="button">Undo</button>
+    <button class="btn" id="skipBtn" type="button">Skip</button>
+    <button class="btn" id="resetBtn" type="button">Start fresh</button>
+    <label class="note" style="display:flex;align-items:center;gap:6px;margin-left:auto"><input type="checkbox" id="adaptive" checked style="width:20px;height:20px"> Most informative question next</label>
+   </div>
+   <p class="verdict" id="verdict"></p>
+   <div id="strips" style="margin-top:10px"></div>
+   <div class="tt" id="ttGrid"></div>
+   <p class="note" id="sampleNote" style="margin-top:10px">Opened with 8 sample answers so the posterior has something to show. Start fresh to answer for yourself.</p>
+  </div>
+ </div>
+</div>
+</div></section>
+
+<section class="band" id="sweep"><div class="wrap">
+<h2 id="sweepTitle">Clusters match types only when the types are built in; on a continuum, longer tests sharpen scoring but not clustering</h2>
+<p class="note" id="sweepNote"></p>
+<div class="grid2">
+ <div class="chart"><h3>Typing with the answer key</h3><div class="legend" id="lgA"></div><div class="fig"><svg id="svgA" role="img" aria-label="Accuracy against type separation"></svg></div></div>
+ <div class="chart"><h3>Clustering without it (ARI vs true type)</h3><div class="legend" id="lgB"></div><div class="fig"><svg id="svgB" role="img" aria-label="Clustering agreement against type separation"></svg></div></div>
+ <div class="chart"><h3>Number of clusters found</h3><div class="legend" id="lgC"></div><div class="fig"><svg id="svgC" role="img" aria-label="Clusters found against type separation"></svg></div></div>
+ <div class="chart"><h3>Longer tests: Bayesian accuracy and k-means ARI</h3><div class="legend" id="lgD"></div><div class="fig"><svg id="svgD" role="img" aria-label="Accuracy against items per scale"></svg></div></div>
+</div>
+</div></section>
+
+<section class="band" id="method"><div class="wrap">
+<h2>How the score is computed, and what this simulation assumes</h2>
+<div class="cols">
+ <div>
+  <h3>The usual MBTI score</h3>
+  <ul>
+   <li>Four independent scales: E–I, S–N, T–F, J–P. Every item counts toward one pole of one scale.</li>
+   <li>Classic scoring adds up keyed points per scale; the sign gives the letter and the size gives “clarity”. Ties went to I, N, F and P.</li>
+   <li>The official Form M (93 forced-choice items) estimates each scale with IRT instead of raw points; online tests mostly use agree–disagree scales and percentages.</li>
+   <li>Four binary letters give 2<sup>4</sup> = 16 types. The cognitive-function “stack” (Ni, Te, …) is derived from the letters, not measured.</li>
+  </ul>
+  <h3>The generative model here</h3>
+  <ul>
+   <li>Type ~ <var>π</var> (equal, or approximate US frequencies as commonly cited from the 1998 MBTI Manual).</li>
+   <li>|<var>θ</var><sub>d</sub>| ~ Normal(√<var>w</var>, 1 − <var>w</var>) truncated to the type's side, so the true type is always sign(<var>θ</var>). <var>w</var> = 0 is one bell curve per trait, the closest match to real MBTI score distributions, which are unimodal.</li>
+   <li>48 items, 12 per scale, half reverse-keyed, 7-point graded response model, discrimination 0.9–2.0. Each scale has reliability ≈ 0.87, close to published values.</li>
+   <li>Retest: the same <var>θ</var> answers the questionnaire a second time with fresh noise.</li>
+  </ul>
+ </div>
+ <div>
+  <h3>Single-cell analogy, and where it breaks</h3>
+  <ul>
+   <li>Pipeline mirrors Scanpy/Seurat: z-score, PCA (10 PCs), kNN graph (k = 15) with Louvain, UMAP and t-SNE for display. k-means, GMM and Ward clustering use PC1–4.</li>
+   <li>Unlike genes, every item measures exactly one trait, and there is no library size, dropout or batch effect. Real items cross-load and people have response styles (e.g. agreeing with everything); <code>acquiescence_sd</code> in the code adds that.</li>
+   <li>Item statements are written for this project, not taken from the official instrument.</li>
+  </ul>
+  <h3>Run it</h3>
+  <pre id="runCode">pip install -r requirements.txt
+python scripts/run_scenarios.py   # 8 scenarios -> docs/data/
+python scripts/run_sweep.py       # parameter sweeps
+python -m pytest -q tests</pre>
+  <button class="btn" id="copyBtn" type="button">Copy commands</button>
+ </div>
+</div>
+</div></section>
+<div class="tip" id="tip" role="tooltip"></div>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const POS = 'ESTJ', NEG = 'INFP', SC = ['E–I','S–N','T–F','J–P'];
+const SIGNS = [...Array(16)].map((_, k) => [0,1,2,3].map(d => 1 - 2 * ((k >> (3 - d)) & 1)));
+const NAMES = SIGNS.map(s => s.map((v, d) => v > 0 ? POS[d] : NEG[d]).join(''));
+const IDX = Object.fromEntries(NAMES.map((n, i) => [n, i]));
+const TABLE = [['ISTJ','ISFJ','INFJ','INTJ'],['ISTP','ISFP','INFP','INTP'],['ESTP','ESFP','ENFP','ENTP'],['ESTJ','ESFJ','ENFJ','ENTJ']];
+const TORDER = TABLE.flat().map(n => IDX[n]);
+const US = {ISTJ:11.6,ISFJ:13.8,INFJ:1.5,INTJ:2.1,ISTP:5.4,ISFP:8.8,INFP:4.4,INTP:3.3,ESTP:4.3,ESFP:8.5,ENFP:8.1,ENTP:3.2,ESTJ:8.7,ESFJ:12.3,ENFJ:2.5,ENTJ:1.8};
+const SEPS = [{w:0, l:'0', n:'Continuum'}, {w:.5, l:'0.5', n:'Slight'}, {w:.75, l:'0.75', n:'Clear'}, {w:.9, l:'0.9', n:'Strong'}];
+const METHODS = [['umap','UMAP'],['tsne','t-SNE'],['pca','PC1–2']];
+const CLM = [['kmeans_pca','k-means'],['gmm_pca','GMM'],['ward_pca','Ward'],['louvain_knn','Louvain'],['kmeans_umap','k-means on UMAP']];
+const S = {w: 0, prior: 'uniform', method: 'umap', color: 'cert', sel: 'INTJ', cl: 'kmeans_pca'};
+const cache = {};
+let INDEX = null, SWEEP = null, ITEMS = null;
+const sid = (w, p) => `w${String(Math.round(w * 100)).padStart(2, '0')}_${p}`;
+const cur = () => cache[sid(S.w, S.prior)];
+const pct = v => Math.round(v * 100) + '%';
+const f2 = v => v.toFixed(2);
+
+/* ---------- colours resolved for canvas ---------- */
+const probe = document.createElement('i'); probe.style.display = 'none'; document.body.appendChild(probe);
+const css = v => { probe.style.color = `var(${v})`; return getComputedStyle(probe).color; };
+const rgb = s => (s.match(/[\d.]+/g) || [0,0,0]).slice(0, 3).map(Number);
+let P = {};
+const readPal = () => { for (const k of ['s1','s2','s3','s4','s5','quiet','ink','ink2','bg','grid','neg','mid','panel','q0','q1','q2','q3','q4','q5']) P[k] = css('--' + k); P.q = [0,1,2,3,4,5].map(i => rgb(P['q' + i])); };
+const mix = (a, b, t) => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(',')})`;
+const seq = t => { t = Math.max(0, Math.min(1, t)) * 5; const i = Math.min(4, Math.floor(t)); return mix(P.q[i], P.q[i + 1], t - i); };
+const div = v => v >= 0 ? mix(rgb(P.mid), rgb(P.s1), Math.min(1, v)) : mix(rgb(P.mid), rgb(P.neg), Math.min(1, -v));
+const lum = c => { const [r, g, b] = rgb(c); return (0.299 * r + 0.587 * g + 0.114 * b) / 255; };
+
+/* ---------- tooltip ---------- */
+const tip = $('#tip');
+const showTip = (html, x, y) => { tip.innerHTML = html; tip.style.display = 'block'; const w = tip.offsetWidth, h = tip.offsetHeight; tip.style.left = Math.min(innerWidth - w - 8, x + 14) + 'px'; tip.style.top = (y + h + 16 > innerHeight ? y - h - 10 : y + 14) + 'px'; };
+const hideTip = () => { tip.style.display = 'none'; };
+
+/* ---------- segmented controls ---------- */
+function seg(el, opts, get, set) {
+  el.innerHTML = opts.map(o => `<button type="button" data-v="${o.v}">${o.html}</button>`).join('');
+  const sync = () => el.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === String(get()))));
+  el.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { set(b.dataset.v); sync(); } });
+  sync(); return sync;
+}
+const Phi = x => { const t = 1 / (1 + 0.3275911 * Math.abs(x) / Math.SQRT2); const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x / 2); return 0.5 * (1 + (x >= 0 ? y : -y)); };
+const latentDens = (w, x) => { const m = Math.sqrt(w), s = Math.sqrt(1 - w), z = 1 - Phi(-m / s); return Math.exp(-(((Math.abs(x) - m) / s) ** 2) / 2) / (s * z * 2 * Math.sqrt(2 * Math.PI)); };
+const sepIcon = w => { const pts = []; let mx = 0; for (let i = 0; i <= 40; i++) { const x = -3 + i * 0.15; const y = latentDens(w, x); mx = Math.max(mx, y); pts.push([i * 54 / 40, y]); } return `<svg viewBox="0 0 54 16" aria-hidden="true"><path d="M${pts.map(p => `${p[0].toFixed(1)},${(15 - p[1] / mx * 13).toFixed(1)}`).join('L')}"/></svg>`; };
+
+/* ---------- data loading ---------- */
+async function getJSON(url, onBytes) {
+  const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status);
+  if (!r.body || !onBytes) return r.json();
+  const rd = r.body.getReader(); const parts = []; let n = 0;
+  for (;;) { const {done, value} = await rd.read(); if (done) break; parts.push(value); n += value.length; onBytes(n); }
+  return JSON.parse(new TextDecoder().decode(await new Blob(parts).arrayBuffer()));
+}
+async function ensure(id, quiet) {
+  if (cache[id]) return cache[id];
+  if (!quiet) $('#status').textContent = 'Loading scenario…';
+  cache[id] = await getJSON(`data/scenario_${id}.json`, quiet ? null : n => { $('#status').textContent = `Loading scenario… ${(n / 1024).toFixed(0)} KB`; });
+  return cache[id];
+}
+
+/* ---------- scatter ---------- */
+function scatter(cv, xs, ys, colorOf, order, r) {
+  const W = cv.clientWidth, H = cv.clientHeight, dpr = devicePixelRatio || 1;
+  if (!W || !H) return null;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const pad = Math.max(8, r * 3), s = Math.min(W, H) / 2 - pad, cx = W / 2, cy = H / 2;
+  let last = null;
+  for (const i of order) { const c = colorOf(i); if (c !== last) { g.fillStyle = c; last = c; } g.beginPath(); g.arc(cx + xs[i] * s, cy - ys[i] * s, r, 0, 6.2832); g.fill(); }
+  return {g, x: i => cx + xs[i] * s, y: i => cy - ys[i] * s};
+}
+function colourFn(D) {
+  const p = D.people, t = p.type, c = S.color;
+  if (c === 'cert') return {col: i => seq((p.bayes_p[i] - 1 / 16) / (15 / 16)), pri: i => p.bayes_p[i]};
+  if (c === 'wrong') return {col: i => p.sum_type[i] !== t[i] ? P.s2 : P.quiet, pri: i => p.sum_type[i] !== t[i] ? 1 : 0};
+  if (c === 'type') { const k = IDX[S.sel]; return {col: i => t[i] === k ? P.s1 : P.quiet, pri: i => t[i] === k ? 1 : 0}; }
+  const d = ['EI','SN','TF','JP'].indexOf(c);
+  return {col: i => p.theta[d][i] > 0 ? P.s1 : P.s2, pri: i => (i * 7919) % 1000};
+}
+let mainMap = null, hoverI = -1;
+function drawMain() {
+  const D = cur(); if (!D) return;
+  const e = D.people.emb[S.method], {col, pri} = colourFn(D);
+  const order = [...Array(D.n).keys()].sort((a, b) => pri(a) - pri(b));
+  const cv = $('#mainCv');
+  mainMap = scatter(cv, e[0], e[1], col, order, cv.clientWidth < 500 ? 2 : 2.6);
+  if (mainMap && hoverI >= 0) { const g = mainMap.g; g.strokeStyle = P.ink; g.lineWidth = 2; g.beginPath(); g.arc(mainMap.x(hoverI), mainMap.y(hoverI), 6, 0, 6.2832); g.stroke(); }
+  const L = $('#mainLegend');
+  const sw = (c, t) => `<span><i class="sw" style="background:${c}"></i>${t}</span>`;
+  if (S.color === 'cert') L.innerHTML = `<span>Posterior probability of the most likely type: 6%<i class="ramp" style="background:linear-gradient(90deg,${P.q.map((_, i) => seq(i / 5)).join(',')})"></i>100%</span>`;
+  else if (S.color === 'wrong') L.innerHTML = sw(P.s2, 'Sum score gives the wrong type') + sw(P.quiet, 'Right type');
+  else if (S.color === 'type') L.innerHTML = sw(P.s1, `True ${S.sel}`) + sw(P.quiet, 'Everyone else');
+  else { const d = ['EI','SN','TF','JP'].indexOf(S.color); L.innerHTML = sw(P.s1, `${POS[d]} (θ > 0)`) + sw(P.s2, `${NEG[d]} (θ < 0)`); }
+}
+$('#mainCv').addEventListener('pointermove', ev => {
+  const D = cur(); if (!D || !mainMap) return;
+  const r = ev.currentTarget.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top;
+  let best = -1, bd = 16 * 16;
+  for (let i = 0; i < D.n; i++) { const dx = mainMap.x(i) - mx, dy = mainMap.y(i) - my, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = i; } }
+  if (best !== hoverI) { hoverI = best; drawMain(); }
+  if (best < 0) return hideTip();
+  const p = D.people, th = [0,1,2,3].map(d => `${SC[d]} ${p.theta[d][best] > 0 ? '+' : ''}${p.theta[d][best].toFixed(2)}`).join(', ');
+  showTip(`<b>Person ${best + 1}: true ${esc(NAMES[p.type[best]])}</b><br>θ: ${esc(th)}<br>Sum score: ${esc(NAMES[p.sum_type[best]])} · retest ${esc(NAMES[p.retest_type[best]])}<br>Bayes: ${esc(NAMES[p.bayes_type[best]])} at ${pct(p.bayes_p[best])}<br>k-means cluster ${p.clusters.kmeans_pca[best] + 1} · Louvain ${p.clusters.louvain_knn[best] + 1}`, ev.clientX, ev.clientY);
+});
+$('#mainCv').addEventListener('pointerleave', () => { hoverI = -1; hideTip(); drawMain(); });
+
+/* ---------- side stats + histogram ---------- */
+function drawStats() {
+  const D = cur(); if (!D) return; const m = D.metrics;
+  const rows = [
+    [pct(m.sum_score.accuracy), 'True type recovered by the sum score', 'Uses the answer key: keyed sum per scale, then the sign.'],
+    [pct(m.bayes.accuracy), 'Recovered by the Bayesian posterior', `Mean probability of its top type: ${pct(m.bayes.mean_map_prob)}, so it knows how sure it is.`],
+    [pct(m.sum_score.retest_same), 'Same four letters on a retest', 'Same people, same traits, fresh answer noise.'],
+    [f2(m.kmeans_pca.ari), 'k-means (k = 16) vs truth, ARI', 'Clusters PC1–4 without the answer key.'],
+    [`${m.louvain_knn.n_clusters}`, 'Clusters Louvain finds', `ARI ${f2(m.louvain_knn.ari)} against the 16 true types.`],
+    [`${D.bic_best_k}`, 'Clusters BIC prefers', D.bic_best_k === 1 ? 'One population: no evidence for types.' : 'Out of the 16 that were simulated.'],
+  ];
+  $('#stats').innerHTML = rows.map(r => `<div class="stat"><span>${r[1]}</span><b>${r[0]}</b><small>${r[2]}</small></div>`).join('');
+}
+function drawHist() {
+  const D = cur(), s = $('#histSvg'); if (!D) return;
+  const W = s.clientWidth, H = s.clientHeight; if (!W) return;
+  const nb = 36, lo = -3, hi = 3, cnt = new Array(nb).fill(0);
+  for (const v of D.people.theta[0]) { const b = Math.floor((v - lo) / (hi - lo) * nb); if (b >= 0 && b < nb) cnt[b]++; }
+  const mx = Math.max(...cnt), bw = (W - 8) / nb, base = H - 18;
+  s.innerHTML = cnt.map((c, i) => `<rect x="${4 + i * bw + 0.5}" y="${base - c / mx * (base - 4)}" width="${Math.max(1, bw - 1.5)}" height="${c / mx * (base - 4)}" rx="1.5" fill="${(lo + (i + 0.5) * (hi - lo) / nb) > 0 ? 'var(--s1)' : 'var(--s2)'}"/>`).join('')
+    + `<line class="ax" x1="4" x2="${W - 4}" y1="${base}" y2="${base}"/><text x="6" y="${H - 3}">I ← θ</text><text x="${W - 6}" y="${H - 3}" text-anchor="end">θ → E</text><text x="${W / 2}" y="${H - 3}" text-anchor="middle">0</text>`;
+}
+
+/* ---------- small multiples ---------- */
+function buildMini() {
+  $('#mini').innerHTML = TABLE.flat().map(n => `<figure><div class="fig" data-t="${n}" role="button" tabindex="0" aria-label="Highlight ${n}"><canvas></canvas></div><figcaption><b>${n}</b><span data-c="${n}"></span></figcaption></figure>`).join('');
+  $('#mini').addEventListener('click', e => { const f = e.target.closest('[data-t]'); if (f) pickType(f.dataset.t, true); });
+  $('#mini').addEventListener('keydown', e => { const f = e.target.closest('[data-t]'); if (f && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pickType(f.dataset.t, true); } });
+}
+function drawMini() {
+  const D = cur(); if (!D) return; const e = D.people.emb[S.method], t = D.people.type;
+  const sorted = [...Array(D.n).keys()];
+  document.querySelectorAll('#mini [data-t]').forEach(f => {
+    const k = IDX[f.dataset.t];
+    const order = sorted.slice().sort((a, b) => (t[a] === k) - (t[b] === k));
+    scatter(f.querySelector('canvas'), e[0], e[1], i => t[i] === k ? P.s1 : P.quiet, order, 1.3);
+    let n = 0, ok = 0; for (let i = 0; i < D.n; i++) if (t[i] === k) { n++; if (D.people.bayes_type[i] === k) ok++; }
+    document.querySelector(`[data-c="${f.dataset.t}"]`).textContent = n ? `n ${n} · Bayes ${pct(ok / n)}` : 'n 0';
+  });
+  const sl = D.silhouette, key = {umap: 'umap', tsne: 'tsne', pca: 'pca2'}[S.method];
+  $('#typesNote').textContent = `Each panel repeats the ${METHODS.find(m => m[0] === S.method)[1]} embedding with one true type in blue; click one to highlight it above. Silhouette of the true types here: ${f2(sl[key])} (in PC1–4: ${f2(sl.pca4)}). Near 0 or below means the types overlap rather than form islands.`;
+}
+function pickType(n, scroll) {
+  S.sel = n; S.color = 'type'; $('#colorBy').value = 'type';
+  document.querySelectorAll('#picker button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === n)));
+  drawMain(); if (scroll) $('#explore').scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+}
+
+/* ---------- confusion + ARI rows + BIC ---------- */
+function drawConf() {
+  const D = cur(), s = $('#confSvg'); if (!D) return;
+  const W = s.clientWidth, H = s.clientHeight; if (!W) return;
+  const lab = D.people.clusters[S.cl], t = D.people.type, k = Math.max(...lab) + 1;
+  const M = [...Array(16)].map(() => new Array(k).fill(0));
+  for (let i = 0; i < D.n; i++) M[t[i]][lab[i]]++;
+  const rowPos = Object.fromEntries(TORDER.map((ti, r) => [ti, r]));
+  const cols = [...Array(k).keys()].map(c => { let bt = 0, bv = -1, tot = 0; for (let ti = 0; ti < 16; ti++) { tot += M[ti][c]; if (M[ti][c] > bv) { bv = M[ti][c]; bt = ti; } } return {c, r: rowPos[bt], tot}; }).sort((a, b) => a.r - b.r || b.tot - a.tot);
+  const ml = 50, mt = 26, cw = Math.min(30, (W - ml - 6) / k), ch = Math.min(24, (H - mt - 6) / 16);
+  let h = '';
+  TORDER.forEach((ti, r) => {
+    const rs = M[ti].reduce((a, b) => a + b, 0) || 1;
+    h += `<text x="${ml - 6}" y="${mt + r * ch + ch / 2 + 4}" text-anchor="end" class="ink">${NAMES[ti]}</text>`;
+    cols.forEach((cc, j) => { const v = M[ti][cc.c] / rs; h += `<rect x="${ml + j * cw + 1}" y="${mt + r * ch + 1}" width="${cw - 2}" height="${ch - 2}" rx="2" fill="${v < 0.005 ? 'var(--panel)' : seq(v)}" data-tip="${NAMES[ti]} → cluster ${j + 1}: ${pct(v)} (${M[ti][cc.c]} people)"/>`; });
+  });
+  cols.forEach((cc, j) => { if (cw >= 16 || j % 2 === 0) h += `<text x="${ml + j * cw + cw / 2}" y="${mt - 8}" text-anchor="middle">${j + 1}</text>`; });
+  s.innerHTML = h;
+  const m = D.metrics, all = [['bayes','Bayes posterior',1],['sum_score','Sum score',1], ...CLM.map(c => [c[0], c[1], 0])];
+  $('#ariRows').innerHTML = all.map(([key, name, ref]) => `<div class="row${key === S.cl ? ' on' : ''}"><span>${name}${ref ? '' : ` (${m[key].n_clusters})`}</span><div class="bar"><i class="${ref ? 'k' : ''}" style="width:${Math.max(0, m[key].ari) * 100}%"></i></div><em>${f2(m[key].ari)}</em></div>`).join('');
+  const sepName = SEPS.find(x => x.w === S.w).n.toLowerCase();
+  $('#clTitle').textContent = `With ${sepName} separation, ${CLM.find(c => c[0] === S.cl)[1]} agrees with the true types at ARI ${f2(m[S.cl].ari)}`;
+}
+$('#confSvg').addEventListener('pointermove', e => { const t = e.target.closest('[data-tip]'); t ? showTip(esc(t.dataset.tip), e.clientX, e.clientY) : hideTip(); });
+$('#confSvg').addEventListener('pointerleave', hideTip);
+
+/* ---------- generic line chart ---------- */
+const charts = [];
+function lineChart(svg, legendEl, cfg) {
+  const ch = {svg, cfg};
+  legendEl.innerHTML = cfg.series.map(s => `<span><i class="sw" style="background:${s.color}"></i>${esc(s.name)}</span>`).join('');
+  ch.draw = () => {
+    const W = svg.clientWidth, H = svg.clientHeight; if (!W) return;
+    const narrow = W < 520, m = {l: 46, r: narrow ? 14 : (cfg.labelW || 112), t: 14, b: 42};
+    const lx = v => cfg.log ? Math.log(v) : v, x0 = lx(cfg.x[0]), x1 = lx(cfg.x[1]);
+    const X = v => m.l + (lx(v) - x0) / (x1 - x0) * (W - m.l - m.r), Y = v => m.t + (1 - (v - cfg.y[0]) / (cfg.y[1] - cfg.y[0])) * (H - m.t - m.b);
+    ch.X = X; ch.Y = Y; ch.m = m; ch.W = W; ch.H = H;
+    let h = '';
+    for (const t of cfg.yt) h += `<line class="gl" x1="${m.l}" x2="${W - m.r}" y1="${Y(t)}" y2="${Y(t)}"/><text x="${m.l - 8}" y="${Y(t) + 4}" text-anchor="end">${cfg.yf(t)}</text>`;
+    (narrow ? cfg.xt.filter((_, i) => i % 2 === 0) : cfg.xt).forEach(t => { h += `<text x="${X(t)}" y="${H - m.b + 18}" text-anchor="middle">${cfg.xf(t)}</text>`; });
+    h += `<line class="ax" x1="${m.l}" x2="${W - m.r}" y1="${H - m.b}" y2="${H - m.b}"/><text x="${(m.l + W - m.r) / 2}" y="${H - 6}" text-anchor="middle">${esc(cfg.xlab)}</text>`;
+    if (cfg.ref) h += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(cfg.ref.y)}" y2="${Y(cfg.ref.y)}" stroke="var(--ink2)" stroke-width="1"/><text x="${m.l + 6}" y="${Y(cfg.ref.y) + 16}">${esc(cfg.ref.label)}</text>`;
+    const ends = [];
+    for (const s of cfg.series) {
+      const pts = s.pts.filter(p => p[1] != null);
+      h += `<path d="M${pts.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join('L')}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+      if (s.mark != null) { const p = s.pts[s.mark]; h += `<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="4.5" fill="${s.color}" stroke="var(--bg)" stroke-width="2"/>`; }
+      if (!narrow) { const p = pts[pts.length - 1]; ends.push({y: Y(p[1]), x: X(p[0]), name: s.short || s.name, color: s.color}); }
+    }
+    ends.sort((a, b) => a.y - b.y); for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 15) ends[i].y = ends[i - 1].y + 15;
+    for (const e of ends) h += `<rect x="${e.x + 8}" y="${e.y - 4}" width="8" height="8" rx="2" fill="${e.color}"/><text x="${e.x + 20}" y="${e.y + 4}" class="ink">${esc(e.name)}</text>`;
+    h += `<line id="xh" class="ax" x1="0" x2="0" y1="${m.t}" y2="${H - m.b}" style="display:none"/><rect x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${H - m.t - m.b}" fill="transparent" class="hit"/>`;
+    svg.innerHTML = h;
+  };
+  svg.addEventListener('pointermove', e => {
+    if (!ch.X) return; const r = svg.getBoundingClientRect(), mx = e.clientX - r.left;
+    const xs = [...new Set(cfg.series.flatMap(s => s.pts.map(p => p[0])))];
+    let bx = xs[0]; for (const v of xs) if (Math.abs(ch.X(v) - mx) < Math.abs(ch.X(bx) - mx)) bx = v;
+    const xh = svg.querySelector('#xh'); if (xh) { xh.setAttribute('x1', ch.X(bx)); xh.setAttribute('x2', ch.X(bx)); xh.style.display = ''; }
+    showTip(`<b>${esc(cfg.xlab)}: ${esc(cfg.xf(bx))}</b><br>` + cfg.series.map(s => { const p = s.pts.find(q => q[0] === bx); return p && p[1] != null ? `<i class="sw" style="background:${s.color}"></i>${esc(s.name)}: ${esc(cfg.vf ? cfg.vf(p[1]) : cfg.yf(p[1]))}` : ''; }).filter(Boolean).join('<br>'), e.clientX, e.clientY);
+  });
+  svg.addEventListener('pointerleave', () => { hideTip(); const xh = svg.querySelector('#xh'); if (xh) xh.style.display = 'none'; });
+  charts.push(ch); ch.draw(); return ch;
+}
+const ordinal = () => ['var(--q1)','var(--q3)','var(--q5)'];
+
+function drawBIC() {
+  const ids = SEPS.map(s => sid(s.w, S.prior)), ready = ids.every(id => cache[id]);
+  if (!ready) return;
+  const cols = ['var(--q1)','var(--q2)','var(--q4)','var(--q5)'];
+  let mx = 0;
+  const series = SEPS.map((s, i) => { const b = cache[ids[i]].bic, mn = Math.min(...b); const pts = b.map((v, k) => [k + 1, v - mn]); mx = Math.max(mx, ...pts.map(p => p[1])); return {name: `w ${s.l}: best k = ${b.indexOf(mn) + 1}`, short: `w ${s.l}, k=${b.indexOf(mn) + 1}`, color: cols[i], pts, mark: b.indexOf(mn)}; });
+  const top = Math.ceil(mx / 500) * 500, step = top > 2000 ? 1000 : 500;
+  const old = charts.findIndex(c => c.svg.id === 'bicSvg'); if (old >= 0) charts.splice(old, 1);
+  const svg = $('#bicSvg'), clone = svg.cloneNode(false); svg.replaceWith(clone);
+  lineChart(clone, $('#bicLegend'), {series, x: [1, 24], y: [0, top], xt: [1, 4, 8, 12, 16, 20, 24], yt: [...Array(top / step + 1).keys()].map(i => i * step), xf: v => String(v), yf: v => v.toLocaleString(), vf: v => Math.round(v).toLocaleString(), xlab: 'Mixture components k', labelW: 96});
+  $('#bicTitle').textContent = `How many clusters does the data ask for? BIC says ${cache[sid(0, S.prior)].bic_best_k} on the continuum, ${cache[sid(.9, S.prior)].bic_best_k} at w = 0.9`;
+}
+
+/* ---------- PCA ---------- */
+function drawPCA() {
+  const D = cur(); if (!D || !ITEMS) return;
+  const s = $('#loadSvg'), W = s.clientWidth, H = s.clientHeight; if (!W) return;
+  const ord = ITEMS.map((it, j) => j).sort((a, b) => ITEMS[a].scale - ITEMS[b].scale || ITEMS[b].key - ITEMS[a].key);
+  const ml = 44, mt = 8, mb = 30, cw = (W - ml - 4) / 48, chh = (H - mt - mb) / 4;
+  let h = '';
+  for (let f = 0; f < 4; f++) {
+    h += `<text x="${ml - 6}" y="${mt + f * chh + chh / 2 + 4}" text-anchor="end" class="ink">${SC[f]}</text>`;
+    ord.forEach((j, c) => { const v = D.loadings[j][f]; h += `<rect x="${ml + c * cw + 0.5}" y="${mt + f * chh + 1}" width="${Math.max(1, cw - 1)}" height="${chh - 2}" rx="1.5" fill="${div(v / 0.8)}" data-tip="${esc(ITEMS[j].text)} — ${SC[ITEMS[j].scale]} item, ${ITEMS[j].key > 0 ? 'keyed ' + POS[ITEMS[j].scale] : 'keyed ' + NEG[ITEMS[j].scale]}; loading on ${SC[f]}: ${v.toFixed(2)}"/>`; });
+  }
+  for (let g = 0; g < 4; g++) h += `<text x="${ml + (g * 12 + 6) * cw}" y="${H - 10}" text-anchor="middle">${SC[g]} items</text>` + (g ? `<line class="ax" x1="${ml + g * 12 * cw}" x2="${ml + g * 12 * cw}" y1="${mt}" y2="${H - mb + 4}"/>` : '');
+  s.innerHTML = h;
+  const sv = $('#screeSvg'), W2 = sv.clientWidth, H2 = sv.clientHeight; if (!W2) return;
+  const ev = D.scree, mx = Math.max(...ev), m = {l: 40, r: 8, t: 22, b: 28}, bw = (W2 - m.l - m.r) / ev.length;
+  const Y = v => m.t + (1 - v / (Math.ceil(mx * 20) / 20)) * (H2 - m.t - m.b);
+  let g = '';
+  for (const t of [0, 0.05, 0.1]) if (t <= Math.ceil(mx * 20) / 20) g += `<line class="gl" x1="${m.l}" x2="${W2 - m.r}" y1="${Y(t)}" y2="${Y(t)}"/><text x="${m.l - 6}" y="${Y(t) + 4}" text-anchor="end">${t * 100}%</text>`;
+  ev.forEach((v, i) => { g += `<rect x="${m.l + i * bw + 1}" y="${Y(v)}" width="${bw - 2}" height="${Y(0) - Y(v)}" rx="3" fill="${i < 4 ? 'var(--s1)' : 'var(--quiet)'}"/>`; if (i < 5) g += `<text x="${m.l + i * bw + bw / 2}" y="${Y(v) - 6}" text-anchor="middle" class="ink">${(v * 100).toFixed(1)}</text>`; if (i % 2 === 0 || W2 > 420) g += `<text x="${m.l + i * bw + bw / 2}" y="${H2 - 8}" text-anchor="middle">${i + 1}</text>`; });
+  sv.innerHTML = g;
+  const four = ev.slice(0, 4).reduce((a, b) => a + b, 0);
+  $('#screeNote').textContent = `PC1–4 carry ${(four * 100).toFixed(0)}% of the variance between them; PC5 drops to ${(ev[4] * 100).toFixed(1)}%. The elbow sits at four in every scenario, because the data have four traits. How those traits are distributed, one lump or two, is what decides whether types exist.`;
+}
+$('#loadSvg').addEventListener('pointermove', e => { const t = e.target.closest('[data-tip]'); t ? showTip(esc(t.dataset.tip), e.clientX, e.clientY) : hideTip(); });
+$('#loadSvg').addEventListener('pointerleave', hideTip);
+
+/* ---------- calibration ---------- */
+function drawCal() {
+  const D = cur(), s = $('#calSvg'); if (!D) return; const W = s.clientWidth, H = s.clientHeight; if (!W) return;
+  const m = {l: 44, r: 22, t: 12, b: 40}, X = v => m.l + v * (W - m.l - m.r), Y = v => m.t + (1 - v) * (H - m.t - m.b);
+  let h = '';
+  for (const t of [0, .25, .5, .75, 1]) h += `<line class="gl" x1="${m.l}" x2="${W - m.r}" y1="${Y(t)}" y2="${Y(t)}"/><text x="${m.l - 6}" y="${Y(t) + 4}" text-anchor="end">${pct(t)}</text><text x="${X(t)}" y="${H - m.b + 18}" text-anchor="middle">${pct(t)}</text>`;
+  h += `<line x1="${X(0)}" y1="${Y(0)}" x2="${X(1)}" y2="${Y(1)}" stroke="var(--ink2)" stroke-width="1"/><text x="${X(.62)}" y="${Y(.62) - 8}" text-anchor="end">perfect calibration</text><text x="${(m.l + W - m.r) / 2}" y="${H - 4}" text-anchor="middle">Stated probability of the top type</text>`;
+  for (const b of D.calibration) if (b.n >= 10) h += `<circle cx="${X(b.pred)}" cy="${Y(b.obs)}" r="${Math.max(4, Math.min(11, Math.sqrt(b.n) / 3))}" fill="var(--s1)" stroke="var(--bg)" stroke-width="2" data-tip="Stated ${pct(b.pred)}, right ${pct(b.obs)} of ${b.n} people"/>`;
+  s.innerHTML = h;
+}
+$('#calSvg').addEventListener('pointermove', e => { const t = e.target.closest('[data-tip]'); t ? showTip(esc(t.dataset.tip), e.clientX, e.clientY) : hideTip(); });
+$('#calSvg').addEventListener('pointerleave', hideTip);
+
+/* ---------- sweeps ---------- */
+function buildSweeps() {
+  const A = SWEEP.by_bimodality, g = (k) => A.map(r => [r.w, r[k].mean]);
+  const wx = {x: [0, 0.95], xt: [0, .2, .4, .6, .8, .95], xf: v => String(v), xlab: 'Type separation w'};
+  lineChart($('#svgA'), $('#lgA'), {...wx, y: [0, 1], yt: [0, .25, .5, .75, 1], yf: pct, series: [
+    {name: 'Bayes posterior', color: 'var(--s1)', pts: g('bayes_acc')}, {name: 'Sum score', color: 'var(--s2)', pts: g('sum_acc')}, {name: 'Same type on retest', short: 'Retest same', color: 'var(--s3)', pts: g('retest_same')}]});
+  lineChart($('#svgB'), $('#lgB'), {...wx, y: [0, 1], yt: [0, .25, .5, .75, 1], yf: f2, series: CLM.map((c, i) => ({name: c[1], short: c[1].replace(' on UMAP', '/UMAP'), color: `var(--s${i + 1})`, pts: g('ari_' + c[0])}))});
+  lineChart($('#svgC'), $('#lgC'), {...wx, y: [0, 16], yt: [0, 4, 8, 12, 16], yf: v => String(v), vf: v => v.toFixed(1), ref: {y: 16, label: '16 true types'}, series: [
+    {name: 'Louvain clusters', short: 'Louvain', color: 'var(--s1)', pts: g('louvain_k')}, {name: 'BIC-preferred k', short: 'BIC k', color: 'var(--s2)', pts: g('bic_k')}]});
+  const B = SWEEP.by_items, ws = [...new Set(B.map(r => r.w))], oc = ordinal();
+  lineChart($('#svgD'), $('#lgD'), {x: [2, 36], log: true, xt: [2, 4, 8, 12, 24, 36], xf: v => String(v), xlab: 'Items per scale (log scale)', y: [0, 1], yt: [0, .25, .5, .75, 1], yf: f2, labelW: 120, series: [
+    ...ws.map((w, i) => ({name: `Bayes accuracy, w ${w}`, short: `Bayes, w ${w}`, color: oc[i], pts: B.filter(r => r.w === w).map(r => [r.items_per_scale, r.bayes_acc.mean])})),
+    {name: 'k-means ARI, w 0', short: 'k-means, w 0', color: 'var(--s2)', pts: B.filter(r => r.w === 0).map(r => [r.items_per_scale, r.ari_kmeans_pca.mean])}]});
+  const a0 = A[0], a9 = A.find(r => r.w === 0.9), k0 = B.filter(r => r.w === 0);
+  $('#sweepNote').textContent = `Mean of ${SWEEP.seeds} simulations of ${SWEEP.n.toLocaleString()} people per point. On the continuum (w = 0) k-means reaches ARI ${f2(a0.ari_kmeans_pca.mean)} and BIC picks ${a0.bic_k.mean.toFixed(0)} cluster; at w = 0.9 it reaches ${f2(a9.ari_kmeans_pca.mean)} with BIC picking about ${a9.bic_k.mean.toFixed(0)}. Going from 2 to 36 items per scale lifts Bayesian accuracy on the continuum from ${pct(k0[0].bayes_acc.mean)} to ${pct(k0[k0.length - 1].bayes_acc.mean)}, but k-means ARI only from ${f2(k0[0].ari_kmeans_pca.mean)} to ${f2(k0[k0.length - 1].ari_kmeans_pca.mean)}: there are no islands to find.`;
+}
+
+/* ---------- Bayesian questionnaire ---------- */
+const G = [...Array(160)].map((_, i) => -4 + 0.025 + i * 0.05);
+const Q = {ans: new Map(), hist: [], skip: new Set(), shape: 0, prior: 'uniform', probs: null, cur: -1, sample: true};
+function itemProbs() {
+  Q.probs = ITEMS.map(it => G.map(th => { const cum = [1, ...it.thresholds.map(t => 1 / (1 + Math.exp(-it.a * (it.key * th - t)))), 0]; return cum.slice(0, 7).map((c, i) => Math.max(1e-12, c - cum[i + 1])); }));
+}
+function poleLogPrior(w) {
+  const m = Math.sqrt(w), s = Math.sqrt(1 - w);
+  return [1, -1].map(sg => { const lp = G.map(x => Math.sign(x) === sg ? -0.5 * ((x - sg * m) / s) ** 2 : -Infinity); const mx = Math.max(...lp); const z = Math.log(lp.reduce((a, v) => a + Math.exp(v - mx), 0)) + mx; return lp.map(v => v - z); });
+}
+const lse = arr => { const m = Math.max(...arr); return m === -Infinity ? m : m + Math.log(arr.reduce((a, v) => a + Math.exp(v - m), 0)); };
+function qPosterior() {
+  const lp = poleLogPrior(Q.shape), LL = [0,1,2,3].map(() => new Array(G.length).fill(0));
+  for (const [j, x] of Q.ans) { const d = ITEMS[j].scale; for (let g = 0; g < G.length; g++) LL[d][g] += Math.log(Q.probs[j][g][x - 1]); }
+  const logL = [0,1,2,3].map(d => lp.map(l => lse(G.map((_, g) => l[g] + LL[d][g]))));     // [d][pole 0:+,1:-]
+  const post = [0,1,2,3].map(d => lp.map((l, pi) => G.map((_, g) => Math.exp(l[g] + LL[d][g] - logL[d][pi]))));
+  const pri = Q.prior === 'us' ? NAMES.map(n => US[n]) : NAMES.map(() => 1), ps = pri.reduce((a, b) => a + b, 0);
+  const lt = NAMES.map((_, k) => Math.log(pri[k] / ps) + SIGNS[k].reduce((a, sg, d) => a + logL[d][sg > 0 ? 0 : 1], 0));
+  const z = lse(lt), tp = lt.map(v => Math.exp(v - z));
+  const letter = [0,1,2,3].map(d => tp.reduce((a, p, k) => a + (SIGNS[k][d] > 0 ? p : 0), 0));
+  return {tp, letter, post, lp};
+}
+const H = p => -p.reduce((a, v) => a + (v > 0 ? v * Math.log(v) : 0), 0);
+function nextItem(B) {
+  let left = ITEMS.map((_, j) => j).filter(j => !Q.ans.has(j) && !Q.skip.has(j)); if (!left.length) { Q.skip.clear(); left = ITEMS.map((_, j) => j).filter(j => !Q.ans.has(j)); } if (!left.length) return -1;
+  if (!$('#adaptive').checked) return left[0];
+  const H0 = H(B.tp); let best = left[0], bg = -1;
+  for (const j of left) {
+    const d = ITEMS[j].scale, q = [0, 1].map(pi => { const o = new Array(7).fill(0); for (let g = 0; g < G.length; g++) { const w = B.post[d][pi][g]; if (w > 1e-9) for (let c = 0; c < 7; c++) o[c] += w * Q.probs[j][g][c]; } return o; });
+    let eh = 0;
+    for (let c = 0; c < 7; c++) { const u = B.tp.map((p, k) => p * q[SIGNS[k][d] > 0 ? 0 : 1][c]); const pc = u.reduce((a, b) => a + b, 0); if (pc > 0) eh += pc * H(u.map(v => v / pc)); }
+    if (H0 - eh > bg) { bg = H0 - eh; best = j; }
+  }
+  return best;
+}
+function sumScoreType() {
+  const sc = [0, 0, 0, 0]; for (const [j, x] of Q.ans) sc[ITEMS[j].scale] += ITEMS[j].key * (x - 4);
+  return sc.map((v, d) => v > 0 ? POS[d] : NEG[d]).join('');
+}
+function renderQuiz() {
+  const B = qPosterior();
+  Q.cur = nextItem(B);
+  const n = Q.ans.size;
+  $('#qMeta').textContent = Q.cur >= 0 ? `Answered ${n} of 48 · this one measures ${SC[ITEMS[Q.cur].scale]}` : `All 48 answered`;
+  $('#qText').textContent = Q.cur >= 0 ? ITEMS[Q.cur].text : 'That is every question. The posterior below uses all of them.';
+  document.querySelectorAll('#lk button').forEach(b => { b.disabled = Q.cur < 0; b.classList.remove('sel'); });
+  const top = B.tp.indexOf(Math.max(...B.tp));
+  $('#verdict').innerHTML = n ? `Most likely <b>${NAMES[top]}</b> at ${pct(B.tp[top])}${B.tp[top] >= 0.9 ? ' — 90% sure, you could stop here' : ''}. Sum score so far: <b>${sumScoreType()}</b>.` : 'No answers yet: the posterior is the prior.';
+  $('#strips').innerHTML = [0,1,2,3].map(d => `<div class="strip"><span><b>${NEG[d]}</b>${pct(1 - B.letter[d])}</span><div class="fig"><svg data-d="${d}" role="img" aria-label="Posterior of ${SC[d]}"></svg></div><span><b>${POS[d]}</b>${pct(B.letter[d])}</span></div>`).join('');
+  Q.last = B; drawStrips();
+  const mx = Math.max(...B.tp);
+  $('#ttGrid').innerHTML = TABLE.flat().map(nm => { const p = B.tp[IDX[nm]], c = seq(p / Math.max(mx, 1e-9)); return `<div style="background:${p / mx < 0.03 ? 'var(--bg)' : c};color:${lum(p / mx < 0.03 ? P.bg : c) > 0.55 ? '#191919' : '#fff'}"><b>${nm}</b>${p < 0.005 ? '<1%' : pct(p)}</div>`; }).join('');
+  $('#sampleNote').style.display = Q.sample ? '' : 'none';
+}
+function drawStrips() {
+  const B = Q.last; if (!B) return;
+  document.querySelectorAll('#strips svg').forEach(s => {
+    const d = +s.dataset.d, W = s.clientWidth, Hh = s.clientHeight; if (!W) return;
+    const dens = G.map((_, g) => B.letter[d] * B.post[d][0][g] + (1 - B.letter[d]) * B.post[d][1][g]);
+    const pri = G.map((_, g) => 0.5 * Math.exp(B.lp[0][g]) + 0.5 * Math.exp(B.lp[1][g]));
+    const mx = Math.max(...dens, ...pri), X = i => 2 + i * (W - 4) / (G.length - 1), Y = v => Hh - 3 - v / mx * (Hh - 8);
+    const half = (lo, hi) => { const idx = G.map((_, i) => i).filter(i => G[i] > lo && G[i] < hi); return `M${X(idx[0])},${Hh - 3}` + idx.map(i => `L${X(i).toFixed(1)},${Y(dens[i]).toFixed(1)}`).join('') + `L${X(idx[idx.length - 1])},${Hh - 3}Z`; };
+    s.innerHTML = `<path d="${half(-9, 0)}" fill="var(--s2)" opacity=".85"/><path d="${half(0, 9)}" fill="var(--s1)" opacity=".85"/><path d="M${pri.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join('L')}" fill="none" stroke="var(--ink2)" stroke-width="1"/><line class="ax" x1="${W / 2}" x2="${W / 2}" y1="2" y2="${Hh}"/><line class="ax" x1="0" x2="${W}" y1="${Hh - 3}" y2="${Hh - 3}"/>`;
+  });
+}
+function answer(x) { if (Q.cur < 0) return; Q.ans.set(Q.cur, x); Q.hist.push(Q.cur); renderQuiz(); }
+function loadSample() {
+  Q.ans.clear(); Q.hist = []; Q.sample = true;
+  const want = {0: [2, 6], 1: [2, 6], 2: [5, 3], 3: [3, 6]};   // [S/E/T/J-keyed, reverse-keyed]: leaning I, N, T, P
+  for (let d = 0; d < 4; d++) { const pos = ITEMS.findIndex(it => it.scale === d && it.key > 0), neg = ITEMS.findIndex(it => it.scale === d && it.key < 0); Q.ans.set(pos, want[d][0]); Q.ans.set(neg, want[d][1]); Q.hist.push(pos, neg); }
+}
+function buildQuiz() {
+  itemProbs(); loadSample();
+  $('#lk').innerHTML = [1,2,3,4,5,6,7].map(v => `<button type="button" data-v="${v}" aria-label="${v} of 7">${v}</button>`).join('');
+  $('#lk').addEventListener('click', e => { const b = e.target.closest('button'); if (b) answer(+b.dataset.v); });
+  document.addEventListener('keydown', e => { if (e.target.closest('input,select,textarea')) return; const r = $('#quiz').getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) return; if (/^[1-7]$/.test(e.key)) answer(+e.key); });
+  $('#undoBtn').onclick = () => { const j = Q.hist.pop(); if (j != null) { Q.ans.delete(j); renderQuiz(); } };
+  $('#skipBtn').onclick = () => { if (Q.cur >= 0) { Q.skip.add(Q.cur); renderQuiz(); } };
+  $('#resetBtn').onclick = () => { Q.ans.clear(); Q.hist = []; Q.skip.clear(); Q.sample = false; renderQuiz(); };
+  $('#adaptive').onchange = renderQuiz;
+  seg($('#qShape'), [{v: '0', html: 'One lump'}, {v: '0.75', html: 'Two lumps'}], () => String(Q.shape), v => { Q.shape = +v; renderQuiz(); });
+  seg($('#qPrior'), [{v: 'uniform', html: 'Equal'}, {v: 'us', html: 'US estimates'}], () => Q.prior, v => { Q.prior = v; renderQuiz(); });
+  renderQuiz();
+}
+
+/* ---------- wiring ---------- */
+function drawAll() { drawMain(); drawStats(); drawHist(); drawMini(); drawConf(); drawPCA(); drawCal(); drawBIC(); }
+async function update() {
+  try { await ensure(sid(S.w, S.prior)); $('#status').textContent = `${cur().n.toLocaleString()} people · ${cur().items_per_scale * 4} items · hover a point for details`; drawAll(); }
+  catch (err) { $('#status').textContent = 'Could not load the data files. Open this page through a web server (see Method).'; }
+  Promise.all(SEPS.map(s => ensure(sid(s.w, S.prior), true))).then(drawBIC).catch(() => {});
+}
+seg($('#sepSeg'), SEPS.map(s => ({v: String(s.w), html: `${sepIcon(s.w)}<span>${s.n}</span>`})), () => String(S.w), v => { S.w = +v; update(); });
+seg($('#methSeg'), METHODS.map(m => ({v: m[0], html: m[1]})), () => S.method, v => { S.method = v; drawMain(); drawMini(); });
+seg($('#priorSeg'), [{v: 'uniform', html: 'Equal'}, {v: 'us', html: 'US estimates'}], () => S.prior, v => { S.prior = v; update(); });
+seg($('#clSeg'), CLM.map(c => ({v: c[0], html: c[1]})), () => S.cl, v => { S.cl = v; drawConf(); });
+$('#colorBy').addEventListener('change', e => { S.color = e.target.value; drawMain(); });
+$('#picker').innerHTML = TABLE.flat().map(n => `<button type="button" data-t="${n}" aria-pressed="${n === S.sel && S.color === 'type'}">${n}</button>`).join('');
+$('#picker').addEventListener('click', e => { const b = e.target.closest('button'); if (b) pickType(b.dataset.t, false); });
+$('#copyBtn').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#runCode').textContent); $('#copyBtn').textContent = 'Copied'; } catch { $('#copyBtn').textContent = 'Select the text to copy'; } });
+buildMini();
+const redraw = () => { readPal(); drawAll(); charts.forEach(c => c.draw()); drawStrips(); if (Q.last) renderQuiz(); };
+let rT = 0; const ro = new ResizeObserver(() => { cancelAnimationFrame(rT); rT = requestAnimationFrame(() => { drawAll(); charts.forEach(c => c.draw()); drawStrips(); }); });
+for (const el of ['#mainFig', '#confFig', '#histSvg', '#loadSvg', '#screeSvg', '#calSvg', '#mini', '#strips']) ro.observe($(el));
+const mo = new MutationObserver(redraw); mo.observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redraw);
+const secObs = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) document.querySelectorAll('.metro a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + e.target.id)); }, {rootMargin: '-40% 0px -55% 0px'});
+document.querySelectorAll('section.band').forEach(s => secObs.observe(s));
+readPal();
+(async () => {
+  update();
+  try {
+    const it = await getJSON('data/items.json'); ITEMS = it.items; buildQuiz(); drawPCA();
+    SWEEP = await getJSON('data/sweep.json'); buildSweeps();
+  } catch (err) { $('#sweepNote').textContent = 'Sweep data not found: run scripts/run_sweep.py.'; }
+})();
+}
+</script>
+</body>
+</html>
